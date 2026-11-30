@@ -163,6 +163,12 @@ namespace Hd2Qd.License
             if (Json.Str(pay, "error") != null) return Json.Str(pay, "error") == "update_manager" ? null : NotReady("stage_bad_declaration");
             var decl = Declaration(modFolder);
             if (decl == null || Json.Str(decl, "error") != null) return NotReady("stage_bad_declaration");
+            // (1.16.1) not signed in, or the license ran out: nothing is unlocked before a deploy, so
+            // that is what its row says, in this one line (ModNote says nothing more of such a mod)
+            var lic = Json.Str(StateOf(Home(host), AppData(host), modFolder), "state");
+            if (lic != null && lic != "licensed")
+                return NotReady(lic == "expired" ? "stage_license_expired" : lic == "test_issuer" ? "row_license_test_tip"
+                                : lic == "bad_declaration" ? "stage_bad_declaration" : "stage_needs_license");
             var root = StageRoot(host);
             if (root == null) return NotReady("stage_no_game");
             try

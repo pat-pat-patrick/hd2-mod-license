@@ -91,6 +91,8 @@
   "lic_send_log_saved": "The author's site could not be reached, so the log was not sent. It has been saved as \"{0}\" and the file is copied to the clipboard: paste it into a chat or an e-mail to the author.",
   "lic_send_log_saved_nocopy": "The author's site could not be reached, so the log was not sent. It has been saved as \"{0}\"; send this file to the author by chat or e-mail.",
   "stage_not_ready": "The member content has not been unlocked yet; this is done automatically before deploying.",
+  "stage_needs_license": "For the author's members: sign in on the Plugins page (the jigsaw piece beside the gear); the member content is then unlocked when deploying.",
+  "stage_license_expired": "The member license has expired: refresh the membership or sign in again on the Plugins page.",
   "stage_session": "This mod loads only when the game is started from the manager.",
   "stage_no_game": "The game folder has not been set.",
   "stage_bad_package": "This mod's protected files are incomplete or do not match its declaration. Download the mod again.",

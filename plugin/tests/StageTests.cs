@@ -204,6 +204,27 @@ namespace Hd2Qd.License.Tests
         }
 
         [Fact]
+        public void A_protected_mod_without_a_sign_in_says_one_thing_on_its_row()
+        {
+            // a protected mod without a sign-in: one line on its row, not "will be unlocked before
+            // deploying" beside "Needs a license"
+            Account(A);
+            var pack = GamePack();
+            InLibrary("Pack", pack.Folder);
+            var host = StageHost(lang: "zh-CN");
+            Assert.Equal("仅供创作者的会员使用：请在「插件」页登录会员（齿轮旁的拼图按钮），之后部署时会自动解开会员内容。",
+                         Json.Str(Plugin.ModSource(pack.Folder, host), "why"));
+            Assert.Null(Plugin.ModNote(pack.Folder, host));                    // no second word on the row
+            Plugin.PrepareDeploy(host);                                         // must-fail: nothing to unlock with
+            Assert.Equal("", Json.Str(Plugin.ModSource(pack.Folder, host), "folder"));
+            // must-pass: signed in, the same row says it is unlocked before the deploy, and it is
+            Assert.Equal("ok", SignIn(pack.Folder));
+            Assert.Equal("会员内容尚未解开，部署前会自动处理。", Json.Str(Plugin.ModSource(pack.Folder, host), "why"));
+            Assert.True(Plugin.PrepareDeploy(host));
+            AssertStagedAsPlain(pack, Json.Str(Plugin.ModSource(pack.Folder, host), "folder"));
+        }
+
+        [Fact]
         public void A_package_with_no_fingerprinted_files_is_staged_from_its_key_alone()
         {
             var pack = SignedInPack(parts: 0);

@@ -79,6 +79,8 @@ namespace Hd2Qd.License
             var state = Json.Str(st, "state");
             if (state == "licensed") return SegmentsNote(modFolder, host);
             if (state == null) return null;
+            // (1.16.1) a mod with protected game files: ModSource's one line says it (no second word)
+            if (PayloadOf(modFolder) is Dictionary<string, object> pay && GameForm(pay) && Json.Str(pay, "error") == null) return null;
             string key = state == "expired" ? "row_license_expired" : state == "bad_declaration" ? "lic_bad_declaration"
                 : state == "test_issuer" ? "row_license_test" : "row_license";
             string tip = state == "test_issuer" ? "row_license_test_tip" : "row_license_tip";
