@@ -97,13 +97,7 @@
   "stage_bad_declaration": "This mod's license declaration (hd2_license.json) cannot be read.",
   "row_stage_update_manager": "Manager update needed",
   "row_stage_update_manager_tip": "This mod's member content needs a newer version of HD2 Mod Quick Deploy to be deployed.",
-  "pkg_sign_in": "Sign in as a member under Member licenses on the Plugins page first. Member mods are then updated here.",
+  "pkg_sign_in": "Sign in as a member under Member licenses on the Plugins page first, then update the member mod again.",
   "pkg_none": "The author's site offers no package of this mod to this membership.",
-  "pkg_download_failed": "{0} could not be downloaded: {1}",
-  "pkg_downloading": "{0}: downloading, {1}%",
-  "pkg_adding": "{0}: replacing the older version",
-  "pkg_newer": "{0}: v{1} is available (the library has v{2})",
-  "pkg_update": "Update {0}",
-  "pkg_current": "{0} v{1}: up to date",
-  "pkg_updated": "{0} was updated to v{1}."
+  "pkg_download_failed": "{0} could not be downloaded: {1}"
 }

@@ -1911,7 +1911,7 @@ namespace Hd2Qd.License.Tests
             Assert.Equal(1, log.Split('\n').Count(l => l.Contains(tag + "license: licensed until ")));
             Assert.Contains("license names " + A + ", accounts here " + A, log);
             Assert.DoesNotContain(issuer.RenewToken, log);
-            Assert.Equal("1.16.0", Plugin.PluginVersion);
+            Assert.Equal("1.16.1", Plugin.PluginVersion);
             Assert.Equal(Plugin.PluginVersion, issuer.LastClientHeader);
         }
 
@@ -1931,7 +1931,7 @@ namespace Hd2Qd.License.Tests
             Assert.Equal("K7Q2-M9XA", Json.Str(r, "code"));
             Assert.Equal(30L, Json.Long(r, "days"));
             var sent = issuer.LastDiagLog;
-            Assert.StartsWith("HD2 MOD LICENSE LOG 1\nissuer=" + issuer.Name + "\nplugin=1.16.0\nmanager=0.22.0\n", sent);
+            Assert.StartsWith("HD2 MOD LICENSE LOG 1\nissuer=" + issuer.Name + "\nplugin=1.16.1\nmanager=0.22.0\n", sent);
             // (1.15.0) the network now, in the head: each fact once, before the lines
             var head = sent.Substring(0, sent.IndexOf("\n---\n"));
             foreach (var fact in new[] { "proxy", "adapters", "windows", "hosts", "software", "clock" }) Assert.Contains("\nnetwork." + fact + "=", head);

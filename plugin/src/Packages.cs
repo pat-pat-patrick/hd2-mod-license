@@ -10,12 +10,12 @@ using System.Text.RegularExpressions;
 namespace Hd2Qd.License
 {
     // (1.16.0) Member packages: the paid mods' own zips, from the authors signed in here, so the
-    // manager updates a member's mods that its library has (the creator, 2026-11-30: members only;
-    // 2026-12-01: update only, never a download of a mod not installed).
+    // manager's own update check and Update button update a member's mods that its library has (members
+    // only, update only, and only through the manager's own update: this plugin has no button of its
+    // own and works behind it).
     // The issuer's POST /packages {renew} answers every package's newest version, each with a link
     // good for 10 minutes to the zip of the member's own site (patreon / afdian) and its SHA-256.
-    // The manager calls Packages (what there is) and PackageFetch (one zip, checked); the card
-    // shows the library's ones under the author's sign-in, with Update.
+    // The manager calls Packages (what there is) and PackageFetch (one zip, checked).
     public static partial class Plugin
     {
         /// <summary>A package's newest version: Guid (the mod's manifest Guid, lower case), name,
@@ -203,150 +203,6 @@ namespace Hd2Qd.License
                     }
                 }
             }
-        }
-
-        // -- on the card -------------------------------------------------------------------
-
-        /// <summary>A mod's version as its name or folder says it ("Super Holo HUD v1.262.0 sealed
-        /// keyed (Patreon)" -> 1.262.0); null when neither does.</summary>
-        static string VersionInName(string name, string path)
-        {
-            foreach (var s in new[] { name, path != null ? Path.GetFileName(path.TrimEnd('\\', '/')) : null })
-            {
-                var m = s == null ? null : Regex.Match(s, "(?:^|[\\s_(-])[vV](\\d{1,6}(?:\\.\\d{1,6}){1,3})(?![\\d.])");
-                if (m != null && m.Success) return m.Groups[1].Value;
-            }
-            return null;
-        }
-
-        /// <summary>-1, 0 or 1 as version a is older, the same or newer than b.</summary>
-        static int CompareVersions(string a, string b)
-        {
-            var x = a.Split('.').Select(long.Parse).ToArray();
-            var y = b.Split('.').Select(long.Parse).ToArray();
-            for (int i = 0; i < Math.Max(x.Length, y.Length); i++)
-            {
-                long p = i < x.Length ? x[i] : 0, q = i < y.Length ? y[i] : 0;
-                if (p != q) return p < q ? -1 : 1;
-            }
-            return 0;
-        }
-
-        /// <summary>The library's mod of a manifest Guid: {name, path, version}; the newest when it
-        /// has several; null when none.</summary>
-        static (string Name, string Path, string Version)? InLibraryOf(Dictionary<string, object> host, string guid)
-        {
-            (string, string, string)? best = null;
-            foreach (var m in LibraryOf(host))
-            {
-                var path = Json.Str(m, "path");
-                // a member mod only: a build of the same mod for another game (HellForge) shares the Guid
-                if (path == null || !string.Equals(ManifestGuid(path), guid, StringComparison.OrdinalIgnoreCase) || Declaration(path) == null) continue;
-                var v = VersionInName(Json.Str(m, "name"), path);
-                if (best == null || (v != null && (best.Value.Item3 == null || CompareVersions(v, best.Value.Item3) > 0))) best = (Json.Str(m, "name"), path, v);
-            }
-            return best;
-        }
-
-        static string ManifestGuid(string folder)
-        {
-            try
-            {
-                var p = Path.Combine(folder, "manifest.json");
-                return File.Exists(p) ? Json.Str(Json.Parse(File.ReadAllText(p)) as Dictionary<string, object>, "Guid") : null;
-            }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is FormatException || e is ArgumentException) { return null; }
-        }
-
-        /// <summary>The issuer's packages as the card last saw them; null when not asked yet (then
-        /// asked in the background, and the card drawn again).</summary>
-        static List<Package> PackagesOnCard(string issuer, Dictionary<string, object> host)
-        {
-            if (packagesKept.TryGetValue(issuer, out var kept) && Now() - kept.At < PackagesFor) return kept.List ?? new List<Package>();
-            if (packagesAsking.TryAdd(issuer, true))
-            {
-                string home = Home(host);
-                System.Threading.Tasks.Task.Run(() =>
-                {
-                    try
-                    {
-                        var (list, error) = AskPackages(home, issuer);
-                        packagesKept[issuer] = (Now(), list, error);
-                        RefreshFromWorker(host);
-                    }
-                    catch (Exception x) when (x is IOException || x is UnauthorizedAccessException || x is CryptographicException) { }
-                    finally { packagesAsking.TryRemove(issuer, out _); }
-                });
-            }
-            return kept.List;
-        }
-
-        static readonly ConcurrentDictionary<string, bool> packagesAsking = new ConcurrentDictionary<string, bool>();
-
-        /// <summary>The package being updated from the card, by Guid, and how far.</summary>
-        static readonly ConcurrentDictionary<string, int> packageBusy = new ConcurrentDictionary<string, int>();
-
-        /// <summary>The card's lines and buttons for one signed-in author's member mods that the
-        /// library has: an older one (Update, when the manager can put a zip in a mod's place) or
-        /// the newest. A mod the library lacks is not offered: the card updates, it does not
-        /// install (the user, 2026-12-01).</summary>
-        static void PackageLines(Card card, string issuer, Dictionary<string, object> host, string lang)
-        {
-            var list = PackagesOnCard(issuer, host);
-            if (list == null || list.Count == 0) return;
-            var replace = host.TryGetValue("replace_in_library", out var rf) ? rf as Func<string, string, string> : null;
-            foreach (var p in list)
-            {
-                var have = InLibraryOf(host, p.Guid);
-                if (have == null) continue;
-                if (packageBusy.TryGetValue(p.Guid, out var pct))
-                {
-                    card.About.Add(Words.F(lang, pct < 0 ? "pkg_adding" : "pkg_downloading", p.Name + " v" + p.Version, Math.Max(0, pct)));
-                    continue;
-                }
-                if (have.Value.Version != null && CompareVersions(have.Value.Version, p.Version) < 0)
-                {
-                    card.About.Add(Words.F(lang, "pkg_newer", p.Name, p.Version, have.Value.Version));
-                    if (replace != null) card.Buttons.Add((Words.F(lang, "pkg_update", p.Name), true, packageBusy.IsEmpty, () => UpdatePackage(p, have.Value.Path, host)));
-                }
-                else card.About.Add(Words.F(lang, "pkg_current", p.Name, have.Value.Version ?? p.Version));
-            }
-        }
-
-        /// <summary>The card's Update: the zip downloaded, then put in the place of the mod in that
-        /// folder (its order, on/off and options kept). Said at the foot of the window.</summary>
-        static async void UpdatePackage(Package p, string replacing, Dictionary<string, object> host)
-        {
-            string lang = Words.Lang(host);
-            if (!packageBusy.TryAdd(p.Guid, 0)) return;
-            Refresh(host);
-            var temp = Path.Combine(Path.GetTempPath(), "hd2qd-package-" + Guid.NewGuid().ToString("N").Substring(0, 8));
-            string said = null, colour = "Blue";
-            try
-            {
-                var zip = await System.Threading.Tasks.Task.Run(() => PackageFetch(p.Guid, temp, (done, all) =>
-                {
-                    int now = all > 0 ? (int)(done * 100 / all) : 0;
-                    if (packageBusy.TryGetValue(p.Guid, out var was) && now / 10 != was / 10) { packageBusy[p.Guid] = now; RefreshFromWorker(host); }
-                }, host));
-                packageBusy[p.Guid] = -1;
-                Refresh(host);
-                await System.Threading.Tasks.Task.Run(() =>
-                {
-                    ((Func<string, string, string>)host["replace_in_library"])(replacing, zip);
-                });
-                said = Words.F(lang, "pkg_updated", p.Name, p.Version);
-            }
-            catch (InvalidOperationException e) { said = e.Message; colour = "Yellow"; }
-            catch (Exception e) { said = Words.F(lang, "failed", e.Message); colour = "Yellow"; }
-            finally
-            {
-                packageBusy.TryRemove(p.Guid, out _);
-                try { if (Directory.Exists(temp)) Directory.Delete(temp, true); }
-                catch (Exception x) when (x is IOException || x is UnauthorizedAccessException) { }
-            }
-            Foot(host, said, colour);
-            Refresh(host);
         }
     }
 }

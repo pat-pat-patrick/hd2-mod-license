@@ -97,13 +97,7 @@
   "stage_bad_declaration": "无法读取此 MOD 的授权声明（hd2_license.json）。",
   "row_stage_update_manager": "需要更新管理器",
   "row_stage_update_manager_tip": "此 MOD 的会员内容需要更新版本的 HD2 Mod Quick Deploy 才能部署。",
-  "pkg_sign_in": "请先在插件页的「会员授权」中登录会员，之后即可在此更新会员 MOD。",
+  "pkg_sign_in": "请先在插件页的「会员授权」中登录会员，再更新会员 MOD。",
   "pkg_none": "创作者的网站未向此会员提供该 MOD 的安装包。",
-  "pkg_download_failed": "{0} 下载失败：{1}",
-  "pkg_downloading": "{0}：正在下载，{1}%",
-  "pkg_adding": "{0}：正在替换旧版本",
-  "pkg_newer": "{0}：有新版本 v{1}（库中为 v{2}）",
-  "pkg_update": "更新 {0}",
-  "pkg_current": "{0} v{1}：已是最新",
-  "pkg_updated": "已将 {0} 更新到 v{1}。"
+  "pkg_download_failed": "{0} 下载失败：{1}"
 }
