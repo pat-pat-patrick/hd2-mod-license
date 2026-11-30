@@ -1911,7 +1911,7 @@ namespace Hd2Qd.License.Tests
             Assert.Equal(1, log.Split('\n').Count(l => l.Contains(tag + "license: licensed until ")));
             Assert.Contains("license names " + A + ", accounts here " + A, log);
             Assert.DoesNotContain(issuer.RenewToken, log);
-            Assert.Equal("1.15.1", Plugin.PluginVersion);
+            Assert.Equal("1.16.0", Plugin.PluginVersion);
             Assert.Equal(Plugin.PluginVersion, issuer.LastClientHeader);
         }
 
@@ -1931,7 +1931,7 @@ namespace Hd2Qd.License.Tests
             Assert.Equal("K7Q2-M9XA", Json.Str(r, "code"));
             Assert.Equal(30L, Json.Long(r, "days"));
             var sent = issuer.LastDiagLog;
-            Assert.StartsWith("HD2 MOD LICENSE LOG 1\nissuer=" + issuer.Name + "\nplugin=1.15.1\nmanager=0.22.0\n", sent);
+            Assert.StartsWith("HD2 MOD LICENSE LOG 1\nissuer=" + issuer.Name + "\nplugin=1.16.0\nmanager=0.22.0\n", sent);
             // (1.15.0) the network now, in the head: each fact once, before the lines
             var head = sent.Substring(0, sent.IndexOf("\n---\n"));
             foreach (var fact in new[] { "proxy", "adapters", "windows", "hosts", "software", "clock" }) Assert.Contains("\nnetwork." + fact + "=", head);
@@ -2100,6 +2100,83 @@ namespace Hd2Qd.License.Tests
 
         /// <summary>Answers /claim and /renew as a Worker would, signing with a test key. The
         /// "browser" is the test: Opened() reads the nonce from the login address.</summary>
+        // -- (1.16.0) member packages ------------------------------------------------------
+
+        const string PackageGuid = "5b8e2c41-9d37-4f6a-b0e3-7c14a9d2f685";
+
+        /// <summary>Signed in to the fake issuer, which lists one member package of 300 kB.</summary>
+        byte[] SignedInWithAPackage()
+        {
+            Account(A);
+            Assert.Equal("ok", SignIn(LicensedMod()));
+            var zip = new byte[300000];
+            new Random(7).NextBytes(zip);
+            issuer.MemberPackages.Add((PackageGuid, "Super Holo HUD", "1.266.2", "Super Holo HUD v1.266.2 sealed keyed (Patreon).zip", zip));
+            return zip;
+        }
+
+        [Fact]
+        public void Member_packages_are_listed_for_a_member_signed_in_and_for_no_one_else()
+        {
+            Assert.Empty(Plugin.Packages(Host()));
+            Assert.Equal(0, issuer.PackagesCalls);              // nothing asked with no sign-in
+            var zip = SignedInWithAPackage();
+            var list = Plugin.Packages(Host());
+            var p = Assert.Single(list);
+            Assert.Equal(PackageGuid, Json.Str(p, "guid"));
+            Assert.Equal("1.266.2", Json.Str(p, "version"));
+            Assert.Equal("Super Holo HUD v1.266.2 sealed keyed (Patreon).zip", Json.Str(p, "file"));
+            Assert.Equal((long)zip.Length, Json.Long(p, "size"));
+            Assert.Null(Json.Str(p, "url"));                     // the link stays in the plugin
+            Plugin.Packages(Host());
+            Assert.Equal(1, issuer.PackagesCalls);              // kept for PackagesFor seconds
+        }
+
+        [Fact]
+        public void A_member_package_is_downloaded_whole_under_its_name_and_checked()
+        {
+            var zip = SignedInWithAPackage();
+            var folder = Path.Combine(Root, "downloads");
+            long seen = 0, all = 0;
+            var path = Plugin.PackageFetch(PackageGuid.ToUpperInvariant(), folder, (d, a) => { seen = d; all = a; }, Host());
+            Assert.Equal(Path.Combine(folder, "Super Holo HUD v1.266.2 sealed keyed (Patreon).zip"), path);
+            Assert.Equal(zip, File.ReadAllBytes(path));
+            Assert.Equal(zip.Length, seen);
+            Assert.Equal(zip.Length, all);
+            // a second download beside the first takes another name
+            var again = Plugin.PackageFetch(PackageGuid, folder, null, Host());
+            Assert.Equal(Path.Combine(folder, "Super Holo HUD v1.266.2 sealed keyed (Patreon) (2).zip"), again);
+            Assert.Equal(2, Directory.GetFiles(folder).Length);
+        }
+
+        [Theory]
+        [InlineData("bytes")]
+        [InlineData("url")]
+        public void A_member_package_that_does_not_check_out_is_not_kept(string spoil)
+        {
+            SignedInWithAPackage();
+            issuer.PackagesSpoil = spoil;
+            var folder = Path.Combine(Root, "downloads");
+            var e = Assert.Throws<InvalidOperationException>(() => Plugin.PackageFetch(PackageGuid, folder, null, Host()));
+            Assert.False(Directory.Exists(folder) && Directory.GetFiles(folder).Length > 0, e.Message);
+            // a link on another site is not even followed
+            if (spoil == "url") Assert.Equal(0, issuer.PackageBlobCalls);
+        }
+
+        [Fact]
+        public void A_member_package_download_says_why_it_cannot_be_made()
+        {
+            var folder = Path.Combine(Root, "downloads");
+            var none = Assert.Throws<InvalidOperationException>(() => Plugin.PackageFetch(PackageGuid, folder, null, Host("zh-CN")));
+            Assert.Contains("登录会员", none.Message);
+            SignedInWithAPackage();
+            var other = Assert.Throws<InvalidOperationException>(() => Plugin.PackageFetch("1f5366a3-557d-40ad-a821-553220c8588d", folder, null, Host()));
+            Assert.Contains("offers no package", other.Message);
+            issuer.PackagesError = "not_member";
+            var lapsed = Assert.Throws<InvalidOperationException>(() => Plugin.PackageFetch(PackageGuid, folder, null, Host("zh-CN")));
+            Assert.Contains("会员", lapsed.Message);
+        }
+
         sealed class Issuer : IDisposable
         {
             readonly LicensePlugin t;
@@ -2177,6 +2254,14 @@ namespace Hd2Qd.License.Tests
             /// that ran out), or its headers and a few bytes sent and then nothing for StallHoldMs.</summary>
             public int ExpireBlobAt = -1, StallBlobAt = -1, StallHoldMs = 3000, BlobsServed;
             public bool ExpireAllBlobs;
+
+            /// <summary>(1.16.0) /packages: the member packages it lists (Guid, name, version, zip name,
+            /// bytes), a refusal for every request, a spoilt answer ("bytes": one byte changed in the
+            /// download; "url": a link on another site), and how often it was asked.</summary>
+            public readonly List<(string Guid, string Name, string Version, string File, byte[] Bytes)> MemberPackages =
+                new List<(string, string, string, string, byte[])>();
+            public string PackagesError, PackagesSpoil;
+            public int PackagesCalls, PackageBlobCalls;
 
             /// <summary>Seals plaintext as the offline tool does (AES-256-CBC/PKCS7, IV ‖ ciphertext)
             /// under a fresh key and mark, and serves it for the wire id from now on.</summary>
@@ -2508,6 +2593,22 @@ namespace Hd2Qd.License.Tests
                         ["key"] = Hex(p.Key), ["hash"] = sh, ["receipt"] = receipt,
                     });
                 }
+                if (path == "/packages")
+                {
+                    PackagesCalls++;
+                    if (PackagesError != null) return (403, new Dictionary<string, object> { ["error"] = PackagesError });
+                    if (!Members.ContainsKey(Json.Str(body, "renew") ?? "")) return (403, new Dictionary<string, object> { ["error"] = "unknown" });
+                    var site = PackagesSpoil == "url" ? "127.0.0.2:" + Name.Split(':')[1] : Name;
+                    return (200, new Dictionary<string, object>
+                    {
+                        ["packages"] = MemberPackages.Select(x => (object)new Dictionary<string, object>
+                        {
+                            ["guid"] = x.Guid, ["name"] = x.Name, ["version"] = x.Version, ["via"] = "patreon", ["file"] = x.File,
+                            ["hash"] = Sha(x.Bytes), ["size"] = (long)x.Bytes.Length,
+                            ["url"] = "http://" + site + "/package/blob?guid=" + x.Guid + "&version=" + x.Version + "&via=patreon&t=1",
+                        }).ToList(),
+                    });
+                }
                 if (path == "/session")
                 {
                     SessionCalls++;
@@ -2587,6 +2688,19 @@ namespace Hd2Qd.License.Tests
                                           .Select(l => int.Parse(l.Substring(15).Trim())).FirstOrDefault();
                         var buf = new byte[length];
                         for (int got = 0; got < length;) got += s.Read(buf, got, length - got);
+                        if (path.StartsWith("/package/blob?"))
+                        {
+                            PackageBlobCalls++;
+                            var g = path.Split('?')[1].Split('&').First(x => x.StartsWith("guid=")).Substring(5);
+                            var zip = MemberPackages.FirstOrDefault(x => x.Guid == g).Bytes?.ToArray();
+                            if (zip != null && PackagesSpoil == "bytes") zip[zip.Length / 2] ^= 1;
+                            zip = zip ?? new byte[0];
+                            var top = Encoding.ASCII.GetBytes("HTTP/1.1 " + (zip.Length > 0 ? 200 : 404) + " X\r\nContent-Type: application/zip\r\nContent-Length: " +
+                                                              zip.Length + "\r\nConnection: close\r\n\r\n");
+                            s.Write(top, 0, top.Length);
+                            s.Write(zip, 0, zip.Length);
+                            continue;
+                        }
                         if (path.StartsWith("/payload/blob?") && DropBlobNext > 0) { DropBlobNext--; Dropped++; continue; }
                         if (path.StartsWith("/payload/blob?") && (ExpireBlobAt == BlobsServed || ExpireAllBlobs))
                         {

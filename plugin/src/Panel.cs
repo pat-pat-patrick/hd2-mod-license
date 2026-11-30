@@ -201,6 +201,9 @@ namespace Hd2Qd.License
                 // a manager older than 0.22.0 ends when its window closes, and then the mod does
                 // nothing in that game with no word why (2026-11-19)
                 if (anySealed && !RunsOnInTray(host)) about.Add(Words.Get(lang, "seg_needs_tray"));
+                card.About = about;
+                // (1.16.0) updates of the author's member mods in the library, from here
+                if (state == "licensed" && !busy && site) PackageLines(card, issuer, host, lang);
                 if (segmentsMissing && !busy && signingIn == null)
                     card.Buttons.Add((Words.Get(lang, "seg_claim"), true, true, () => ClaimNow(host, false)));
                 // (1.8.0) the log of this author's sign-ins, renewals and claims, to the author; (1.11.3)
@@ -208,7 +211,6 @@ namespace Hd2Qd.License
                 if (!busy && site && signingIn == null && sendingLog == null)
                     card.Links.Add((Words.Get(lang, "lic_send_log"), () => SendLogNow(decl, host)));
                 card.State = line;
-                card.About = about;
                 panel.Children.Add(AuthorBlock(card));
             }
             return panel;
