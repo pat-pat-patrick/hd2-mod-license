@@ -125,7 +125,10 @@ namespace Hd2Qd.License
             string home = Home(host), appData = AppData(host);
             var panel = new StackPanel();
             panel.Children.Add(Small(Words.Get(lang, "lic_intro"), new Thickness(0, 8, 0, 0)));
-            var known = Known(home, LibraryOf(host));
+            // the library read once for the whole card: the manager reads every mod's settings lists
+            // for each read, on the window's thread
+            var library = LibraryOf(host);
+            var known = Known(home, library);
             if (known.Count == 0)
             {
                 panel.Children.Add(Small(Words.Get(lang, "lic_nothing"), new Thickness(0, 8, 0, 0)));
@@ -180,7 +183,7 @@ namespace Hd2Qd.License
                 // (1.6.0) the member content of this author's mods that ship it per game account
                 bool segmentsMissing = false, anySealed = false;
                 if (state == "licensed")
-                    foreach (var m in LibraryOf(host))
+                    foreach (var m in library)
                     {
                         var path = Json.Str(m, "path");
                         if (path == null || !System.IO.Directory.Exists(path) || Json.Str(Declaration(path), "issuer") != issuer) continue;
